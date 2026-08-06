@@ -1,1 +1,110 @@
+-- // Services
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+
+-- // Clean up old GUI if re-executing
+if CoreGui:FindFirstChild("WalkOnWallsGUI") then
+    CoreGui.WalkOnWallsGUI:Destroy()
+end
+
+-- // Create UI Elements
+local gui = Instance.new("ScreenGui")
+gui.Name = "WalkOnWallsGUI"
+gui.Parent = CoreGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 160, 0, 60)
+frame.Position = UDim2.new(0.5, -80, 0.1, 0)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = frame
+
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(1, -12, 1, -12)
+button.Position = UDim2.new(0, 6, 0, 6)
+button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+button.Text = "Turn ON: Walk On Walls"
+button.TextColor3 = Color3.fromRGB(255, 255, 255)
+button.Font = Enum.Font.GothamBold
+button.TextSize = 12
+button.Parent = frame
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 6)
+btnCorner.Parent = button
+
+-- // Logic: Load the Script
+local loaded = false
+
+button.MouseButton1Click:Connect(function()
+    if not loaded then
+        button.Text = "Loading..."
+        button.BackgroundColor3 = Color3.fromRGB(150, 150, 40)
+        
+        -- Use pcall to catch errors if the link is down or invalid
+        local success, err = pcall(function()
+            loadstring(game:HttpGet("https://rawscripts.net/raw/Universal-Script-Universal-Walk-On-Walls-Script!-2753"))()
+        end)
+        
+        if success then
+            button.Text = "Loaded Successfully!"
+            button.BackgroundColor3 = Color3.fromRGB(40, 150, 40)
+            loaded = true
+        else
+            button.Text = "Error Loading"
+            button.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
+            warn("Script Load Error: " .. tostring(err))
+        end
+    else
+        button.Text = "Already Active"
+    end
+end)
+
+-- // Logic: Custom Mobile & PC Draggable Support
+local dragging
+local dragInput
+local dragStart
+local startPos
+
+local function updateDrag(input)
+    local delta = input.Position - dragStart
+    frame.Position = UDim2.new(
+        startPos.X.Scale, 
+        startPos.X.Offset + delta.X, 
+        startPos.Y.Scale, 
+        startPos.Y.Offset + delta.Y
+    )
+end
+
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+frame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        updateDrag(input)
+    end
+end)
 
