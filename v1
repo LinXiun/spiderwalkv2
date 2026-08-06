@@ -1,9 +1,12 @@
 -- // Services
 local CoreGui = game:GetService("CoreGui")
-local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
--- // Clean up old GUI if re-executing
+local LocalPlayer = Players.LocalPlayer
+
+-- // Clean up old GUI
 if CoreGui:FindFirstChild("WalkOnWallsGUI") then
     CoreGui.WalkOnWallsGUI:Destroy()
 end
@@ -14,9 +17,9 @@ gui.Name = "WalkOnWallsGUI"
 gui.Parent = CoreGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 160, 0, 60)
-frame.Position = UDim2.new(0.5, -80, 0.1, 0)
-frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+frame.Size = UDim2.new(0, 170, 0, 95)
+frame.Position = UDim2.new(0.5, -85, 0.1, 0)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 frame.BorderSizePixel = 0
 frame.Active = true
 frame.Parent = gui
@@ -25,61 +28,125 @@ local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 8)
 corner.Parent = frame
 
-local button = Instance.new("TextButton")
-button.Size = UDim2.new(1, -12, 1, -12)
-button.Position = UDim2.new(0, 6, 0, 6)
-button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
-button.Text = "Turn ON: Walk On Walls"
-button.TextColor3 = Color3.fromRGB(255, 255, 255)
-button.Font = Enum.Font.GothamBold
-button.TextSize = 12
-button.Parent = frame
+-- // ON BUTTON
+local btnOn = Instance.new("TextButton")
+btnOn.Size = UDim2.new(1, -12, 0, 34)
+btnOn.Position = UDim2.new(0, 6, 0, 8)
+btnOn.BackgroundColor3 = Color3.fromRGB(40, 140, 40)
+btnOn.Text = "Turn ON"
+btnOn.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnOn.Font = Enum.Font.GothamBold
+btnOn.TextSize = 12
+btnOn.Parent = frame
 
-local btnCorner = Instance.new("UICorner")
-btnCorner.CornerRadius = UDim.new(0, 6)
-btnCorner.Parent = button
+local btnOnCorner = Instance.new("UICorner")
+btnOnCorner.CornerRadius = UDim.new(0, 6)
+btnOnCorner.Parent = btnOn
 
--- // Logic: Load the Script
-local loaded = false
+-- // OFF BUTTON
+local btnOff = Instance.new("TextButton")
+btnOff.Size = UDim2.new(1, -12, 0, 34)
+btnOff.Position = UDim2.new(0, 6, 0, 48)
+btnOff.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
+btnOff.Text = "Turn OFF (Safe Purge)"
+btnOff.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnOff.Font = Enum.Font.GothamBold
+btnOff.TextSize = 12
+btnOff.Parent = frame
 
-button.MouseButton1Click:Connect(function()
-    if not loaded then
-        button.Text = "Loading..."
-        button.BackgroundColor3 = Color3.fromRGB(150, 150, 40)
+local btnOffCorner = Instance.new("UICorner")
+btnOffCorner.CornerRadius = UDim.new(0, 6)
+btnOffCorner.Parent = btnOff
+
+-- // Deep Physics Purge Function
+local function safePurgePhysics()
+    local character = LocalPlayer.Character
+    if not character then return end
+
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+
+    -- 1. Restore standard Gravity
+    workspace.Gravity = 196.2
+
+    -- 2. Unbind known RenderStepped names (Egomoose / Gravity Controllers)
+    local bindings = {"WallWalk", "WalkOnWalls", "GravityControl", "GravityController", "WallRun", "UpdateGravity"}
+    for _, name in ipairs(bindings) do
+        pcall(function() RunService:UnbindFromRenderStep(name) end)
+    end
+
+    -- 3. Scrub the Character & PlayerScripts for injected controller scripts
+    local targets = {character, LocalPlayer:FindFirstChild("PlayerScripts")}
+    for _, target in ipairs(targets) do
+        if target then
+            for _, obj in ipairs(target:GetDescendants()) do
+                -- Remove custom physics movers
+                if obj:IsA("BodyMover") or obj:IsA("AlignOrientation") or obj:IsA("LinearVelocity") or obj:IsA("VectorForce") then
+                    obj:Destroy()
+                -- Attempt to delete injected scripts from the executor
+                elseif obj:IsA("LocalScript") and (string.find(string.lower(obj.Name), "gravity") or string.find(string.lower(obj.Name), "wall")) then
+                    obj.Disabled = true
+                    obj:Destroy()
+                end
+            end
+        end
+    end
+
+    -- 4. Safely force the character perfectly upright so they don't get stuck sideways
+    if hrp then
+        -- Keep current position, but wipe all rotation to stand flat on the ground
+        hrp.CFrame = CFrame.new(hrp.Position) 
+        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+        hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+    end
+
+    -- 5. Kickstart the Humanoid back into standard walking mode
+    if humanoid then
+        humanoid.PlatformStand = false
+        humanoid.Sit = false
+        humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+        task.wait(0.1)
+        humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+    end
+end
+
+-- // Button Logic
+local isLoaded = false
+
+btnOn.MouseButton1Click:Connect(function()
+    if not isLoaded then
+        btnOn.Text = "Loading..."
+        btnOn.BackgroundColor3 = Color3.fromRGB(120, 120, 30)
         
-        -- Use pcall to catch errors if the link is down or invalid
         local success, err = pcall(function()
             loadstring(game:HttpGet("https://rawscripts.net/raw/Universal-Script-Universal-Walk-On-Walls-Script!-2753"))()
         end)
         
         if success then
-            button.Text = "Loaded Successfully!"
-            button.BackgroundColor3 = Color3.fromRGB(40, 150, 40)
-            loaded = true
+            btnOn.Text = "ON (Active)"
+            btnOn.BackgroundColor3 = Color3.fromRGB(40, 160, 40)
+            isLoaded = true
         else
-            button.Text = "Error Loading"
-            button.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
+            btnOn.Text = "Error Loading"
+            btnOn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
             warn("Script Load Error: " .. tostring(err))
         end
-    else
-        button.Text = "Already Active"
     end
 end)
 
--- // Logic: Custom Mobile & PC Draggable Support
-local dragging
-local dragInput
-local dragStart
-local startPos
+btnOff.MouseButton1Click:Connect(function()
+    safePurgePhysics()
+    
+    isLoaded = false
+    btnOn.Text = "Turn ON"
+    btnOn.BackgroundColor3 = Color3.fromRGB(40, 140, 40)
+end)
 
+-- // Draggable Logic
+local dragging, dragInput, dragStart, startPos
 local function updateDrag(input)
     local delta = input.Position - dragStart
-    frame.Position = UDim2.new(
-        startPos.X.Scale, 
-        startPos.X.Offset + delta.X, 
-        startPos.Y.Scale, 
-        startPos.Y.Offset + delta.Y
-    )
+    frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 end
 
 frame.InputBegan:Connect(function(input)
@@ -87,11 +154,8 @@ frame.InputBegan:Connect(function(input)
         dragging = true
         dragStart = input.Position
         startPos = frame.Position
-
         input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
-                dragging = false
-            end
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
         end)
     end
 end)
@@ -107,4 +171,3 @@ UserInputService.InputChanged:Connect(function(input)
         updateDrag(input)
     end
 end)
-
