@@ -58,26 +58,33 @@ local btnOffCorner = Instance.new("UICorner")
 btnOffCorner.CornerRadius = UDim.new(0, 6)
 btnOffCorner.Parent = btnOff
 
--- // Emote Helper Function
+-- // Emote Helper Function (Fixed Priority)
 local function playEmote()
     local character = LocalPlayer.Character
     if not character then return end
     
     local humanoid = character:FindFirstChildOfClass("Humanoid")
     if humanoid then
-        -- Grab the animator or create one if it doesn't exist
         local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
         
         local anim = Instance.new("Animation")
         anim.AnimationId = "rbxassetid://116452483869393"
         
-        -- Load and play
-        local track = animator:LoadAnimation(anim)
-        track:Play()
+        local success, track = pcall(function()
+            return animator:LoadAnimation(anim)
+        end)
+        
+        if success and track then
+            -- Force this animation to override all other character movements/idles
+            track.Priority = Enum.AnimationPriority.Action4 
+            track:Play()
+        else
+            warn("Failed to load animation. Ensure the ID is a valid Animation Asset ID, not a Catalog ID.")
+        end
     end
 end
 
--- // Deep Physics Purge & Camera Fix Function
+-- // Deep Physics Purge & Aggressive Camera Fix
 local function safePurgePhysics()
     local character = LocalPlayer.Character
     if not character then return end
@@ -88,13 +95,13 @@ local function safePurgePhysics()
     -- 1. Restore standard Gravity
     workspace.Gravity = 196.2
 
-    -- 2. Unbind known RenderStepped loops
+    -- 2. Aggressively Unbind RenderStepped loops
     local bindings = {"WallWalk", "WalkOnWalls", "GravityControl", "GravityController", "WallRun", "UpdateGravity"}
     for _, name in ipairs(bindings) do
         pcall(function() RunService:UnbindFromRenderStep(name) end)
     end
 
-    -- 3. Scrub the Character & PlayerScripts
+    -- 3. Scrub Character & PlayerScripts
     local targets = {character, LocalPlayer:FindFirstChild("PlayerScripts")}
     for _, target in ipairs(targets) do
         if target then
@@ -109,14 +116,26 @@ local function safePurgePhysics()
         end
     end
 
-    -- 4. FIX CAMERA: Force default behavior
+    -- 4. AGGRESSIVE CAMERA FIX
     local camera = workspace.CurrentCamera
-    if camera and humanoid then
+    if camera and hrp then
+        -- Temporarily take manual control of the camera
+        camera.CameraType = Enum.CameraType.Scriptable
+        
+        -- Force the camera's UpVector back to normal (0, 1, 0)
+        local camPos = camera.CFrame.Position
+        local targetPos = hrp.Position
+        camera.CFrame = CFrame.lookAt(camPos, targetPos, Vector3.new(0, 1, 0))
+        
+        -- Wait one frame for the engine to register the change
+        RunService.RenderStepped:Wait()
+        
+        -- Hand control back to Roblox standard camera scripts
         camera.CameraType = Enum.CameraType.Custom
         camera.CameraSubject = humanoid
     end
 
-    -- 5. Force the character upright
+    -- 5. Force the character upright physically
     if hrp then
         hrp.CFrame = CFrame.new(hrp.Position) 
         hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
@@ -160,20 +179,20 @@ end)
 btnOff.MouseButton1Click:Connect(function()
     btnOff.Text = "Purging..."
     
-    -- 1. Play Emote Before
+    -- 1. Emote Before Purge
     playEmote()
-    task.wait(1.5) -- Let the animation play out a bit
+    task.wait(1.5) -- Give animation time to play
     
-    -- 2. Safe Purge (Resets gravity, scripts, and camera)
+    -- 2. Execute Aggressive Fixes
     safePurgePhysics()
     
-    -- Give the character a split second to settle upright
-    task.wait(0.2)
+    -- Brief pause for physics to settle
+    task.wait(0.3)
     
-    -- 3. Play Emote After
+    -- 3. Emote After Purge
     playEmote()
     
-    -- Reset UI States
+    -- 4. Reset UI States
     isLoaded = false
     btnOn.Text = "Turn ON"
     btnOn.BackgroundColor3 = Color3.fromRGB(40, 140, 40)
