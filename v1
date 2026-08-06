@@ -79,7 +79,7 @@ local function playEmote()
             track.Priority = Enum.AnimationPriority.Action4 
             track:Play()
         else
-            warn("Failed to load animation. Ensure the ID is a valid Animation Asset ID, not a Catalog ID.")
+            warn("Failed to load animation. Ensure the ID is a valid Animation Asset ID.")
         end
     end
 end
@@ -102,7 +102,8 @@ local function safePurgePhysics()
     end
 
     -- 3. Scrub Character & PlayerScripts
-    local targets = {character, LocalPlayer:FindFirstChild("PlayerScripts")}
+    local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+    local targets = {character, playerScripts}
     for _, target in ipairs(targets) do
         if target then
             for _, obj in ipairs(target:GetDescendants()) do
@@ -116,7 +117,7 @@ local function safePurgePhysics()
         end
     end
 
-    -- 4. AGGRESSIVE CAMERA FIX
+    -- 4. AGGRESSIVE CAMERA FIX & LOADER RESTORATION
     local camera = workspace.CurrentCamera
     if camera and hrp then
         -- Temporarily take manual control of the camera
@@ -125,14 +126,26 @@ local function safePurgePhysics()
         -- Force the camera's UpVector back to normal (0, 1, 0)
         local camPos = camera.CFrame.Position
         local targetPos = hrp.Position
-        camera.CFrame = CFrame.lookAt(camPos, targetPos, Vector3.new(0, 1, 0))
         
-        -- Wait one frame for the engine to register the change
+        -- Prevent CFrame.lookAt from failing mathematically if positions overlap
+        if (camPos - targetPos).Magnitude > 0.1 then
+            camera.CFrame = CFrame.lookAt(camPos, targetPos, Vector3.new(0, 1, 0))
+        end
+        
+        -- Wait one frame for the engine to register the spatial change
         RunService.RenderStepped:Wait()
         
         -- Hand control back to Roblox standard camera scripts
         camera.CameraType = Enum.CameraType.Custom
         camera.CameraSubject = humanoid
+        
+        -- Rescue the default PlayerScriptsLoader if the wall script disabled it
+        if playerScripts then
+            local loader = playerScripts:FindFirstChild("PlayerScriptsLoader")
+            if loader and loader.Disabled then
+                loader.Disabled = false
+            end
+        end
     end
 
     -- 5. Force the character upright physically
