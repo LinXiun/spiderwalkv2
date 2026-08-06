@@ -58,7 +58,26 @@ local btnOffCorner = Instance.new("UICorner")
 btnOffCorner.CornerRadius = UDim.new(0, 6)
 btnOffCorner.Parent = btnOff
 
--- // Deep Physics Purge Function
+-- // Emote Helper Function
+local function playEmote()
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        -- Grab the animator or create one if it doesn't exist
+        local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
+        
+        local anim = Instance.new("Animation")
+        anim.AnimationId = "rbxassetid://116452483869393"
+        
+        -- Load and play
+        local track = animator:LoadAnimation(anim)
+        track:Play()
+    end
+end
+
+-- // Deep Physics Purge & Camera Fix Function
 local function safePurgePhysics()
     local character = LocalPlayer.Character
     if not character then return end
@@ -69,21 +88,19 @@ local function safePurgePhysics()
     -- 1. Restore standard Gravity
     workspace.Gravity = 196.2
 
-    -- 2. Unbind known RenderStepped names (Egomoose / Gravity Controllers)
+    -- 2. Unbind known RenderStepped loops
     local bindings = {"WallWalk", "WalkOnWalls", "GravityControl", "GravityController", "WallRun", "UpdateGravity"}
     for _, name in ipairs(bindings) do
         pcall(function() RunService:UnbindFromRenderStep(name) end)
     end
 
-    -- 3. Scrub the Character & PlayerScripts for injected controller scripts
+    -- 3. Scrub the Character & PlayerScripts
     local targets = {character, LocalPlayer:FindFirstChild("PlayerScripts")}
     for _, target in ipairs(targets) do
         if target then
             for _, obj in ipairs(target:GetDescendants()) do
-                -- Remove custom physics movers
                 if obj:IsA("BodyMover") or obj:IsA("AlignOrientation") or obj:IsA("LinearVelocity") or obj:IsA("VectorForce") then
                     obj:Destroy()
-                -- Attempt to delete injected scripts from the executor
                 elseif obj:IsA("LocalScript") and (string.find(string.lower(obj.Name), "gravity") or string.find(string.lower(obj.Name), "wall")) then
                     obj.Disabled = true
                     obj:Destroy()
@@ -92,15 +109,21 @@ local function safePurgePhysics()
         end
     end
 
-    -- 4. Safely force the character perfectly upright so they don't get stuck sideways
+    -- 4. FIX CAMERA: Force default behavior
+    local camera = workspace.CurrentCamera
+    if camera and humanoid then
+        camera.CameraType = Enum.CameraType.Custom
+        camera.CameraSubject = humanoid
+    end
+
+    -- 5. Force the character upright
     if hrp then
-        -- Keep current position, but wipe all rotation to stand flat on the ground
         hrp.CFrame = CFrame.new(hrp.Position) 
         hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
         hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
     end
 
-    -- 5. Kickstart the Humanoid back into standard walking mode
+    -- 6. Reset Humanoid state
     if humanoid then
         humanoid.PlatformStand = false
         humanoid.Sit = false
@@ -135,11 +158,26 @@ btnOn.MouseButton1Click:Connect(function()
 end)
 
 btnOff.MouseButton1Click:Connect(function()
+    btnOff.Text = "Purging..."
+    
+    -- 1. Play Emote Before
+    playEmote()
+    task.wait(1.5) -- Let the animation play out a bit
+    
+    -- 2. Safe Purge (Resets gravity, scripts, and camera)
     safePurgePhysics()
     
+    -- Give the character a split second to settle upright
+    task.wait(0.2)
+    
+    -- 3. Play Emote After
+    playEmote()
+    
+    -- Reset UI States
     isLoaded = false
     btnOn.Text = "Turn ON"
     btnOn.BackgroundColor3 = Color3.fromRGB(40, 140, 40)
+    btnOff.Text = "Turn OFF (Safe Purge)"
 end)
 
 -- // Draggable Logic
