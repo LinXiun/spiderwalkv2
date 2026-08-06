@@ -84,7 +84,7 @@ local function playEmote()
     end
 end
 
--- // Deep Physics Purge & Aggressive Camera Fix
+-- // Deep Physics Purge & Aggressive Camera Fix (Anti-Upside Down)
 local function safePurgePhysics()
     local character = LocalPlayer.Character
     if not character then return end
@@ -117,27 +117,32 @@ local function safePurgePhysics()
         end
     end
 
-    -- 4. AGGRESSIVE CAMERA FIX & LOADER RESTORATION
+    -- 4. ULTRA-AGGRESSIVE CAMERA FLIP FIX
     local camera = workspace.CurrentCamera
     if camera and hrp then
-        -- Temporarily take manual control of the camera
+        -- Clear subject first to decouple from tilted tracking
+        camera.CameraSubject = nil
         camera.CameraType = Enum.CameraType.Scriptable
         
-        -- Force the camera's UpVector back to normal (0, 1, 0)
-        local camPos = camera.CFrame.Position
-        local targetPos = hrp.Position
-        
-        -- Prevent CFrame.lookAt from failing mathematically if positions overlap
-        if (camPos - targetPos).Magnitude > 0.1 then
-            camera.CFrame = CFrame.lookAt(camPos, targetPos, Vector3.new(0, 1, 0))
+        -- Force a completely flat, non-inverted CFrame looking straight at the root part with absolute up vector (0, 1, 0)
+        local flatLookVector = hrp.CFrame.LookVector * Vector3.new(1, 0, 1)
+        if flatLookVector.Magnitude < 0.01 then
+            flatLookVector = Vector3.new(0, 0, -1)
+        else
+            flatLookVector = flatLookVector.Unit
         end
         
-        -- Wait one frame for the engine to register the spatial change
+        camera.CFrame = CFrame.lookAt(hrp.Position - (flatLookVector * 10) + Vector3.new(0, 3, 0), hrp.Position, Vector3.new(0, 1, 0))
+        
+        -- Wait frames to let engine clear stacked rotations
+        RunService.RenderStepped:Wait()
         RunService.RenderStepped:Wait()
         
-        -- Hand control back to Roblox standard camera scripts
+        -- Restore proper camera type and subject
         camera.CameraType = Enum.CameraType.Custom
-        camera.CameraSubject = humanoid
+        if humanoid then
+            camera.CameraSubject = humanoid
+        end
         
         -- Rescue the default PlayerScriptsLoader if the wall script disabled it
         if playerScripts then
