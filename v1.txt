@@ -83,6 +83,18 @@ end)
 local _p = game:WaitForChild("Players")
 local _plr = _p.ChildAdded:Wait()
 if _plr == _p.LocalPlayer then
+	_plr.ChildAdded:Connect(function(c)
+		if c.Name == "PlayerScriptsLoader" then
+			c.Disabled = true
+		end
+	end)
+end
+]]
+
+--[[
+local _p = game:WaitForChild("Players")
+local _plr = _p.ChildAdded:Wait()
+if _plr == _p.LocalPlayer then
 	_plr.ChildAdded:Connect(function(cccc)
 		if c.Name == "PlayerScriptsLoader" then
 			c.Disabled = true
