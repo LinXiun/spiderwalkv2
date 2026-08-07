@@ -1,13 +1,21 @@
-local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 
 -- Global variable to control the spiderwalk state
 getgenv().SpiderWalkEnabled = false
 
--- Create GUI
+-- Create GUI safely
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SpiderWalkMobileGUI"
-ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false -- Ensures the GUI doesn't vanish if your character dies
+
+-- Safely parent the GUI using gethui() if available, otherwise fallback to PlayerGui
+local success = pcall(function()
+    ScreenGui.Parent = gethui and gethui() or game:GetService("CoreGui")
+end)
+
+if not success then
+    ScreenGui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+end
 
 local Frame = Instance.new("Frame")
 Frame.Size = UDim2.new(0, 150, 0, 50)
